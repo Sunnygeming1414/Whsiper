@@ -1,0 +1,65 @@
+name: Render Nisan Bernama Waluyo Part 1 (Small CPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        description: 'Worker concurrency untuk runner CPU kecil (1 atau 2)'
+        required: false
+        default: '1'
+  push:
+    branches:
+      - main
+
+jobs:
+  render-small:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Minimal CPU SwiftShader & FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgl1-mesa-dri \
+            libgl1-mesa-glx \
+            libegl1-mesa \
+            libgles2-mesa \
+            xvfb \
+            ffmpeg \
+            libnss3 \
+            libgbm1 \
+            libasound2t64
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Render Video Part 1 (Small Resource Mode)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GALLIUM_DRIVER: "llvmpipe"
+        run: |
+          mkdir -p out
+          xvfb-run -a --server-args="-screen 0 1080x1920x24" \
+            npx remotion render src/index.ts NisanWaluyoPart1 out/nisan-bernama-waluyo-part1.mp4 \
+            --gl=swiftshader \
+            --concurrency=${{ github.event.inputs.concurrency || '1' }} \
+            --offthreadvideo-cache-size=256MB \
+            --timeout=120000 \
+            --log=info
+
+      - name: Upload MP4 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nisan-waluyo-part1-mp4
+          path: out/nisan-bernama-waluyo-part1.mp4
+          retention-days: 14
