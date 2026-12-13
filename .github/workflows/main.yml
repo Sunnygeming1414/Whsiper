@@ -1,20 +1,20 @@
-name: Render Nisan Bernama Waluyo Part 1 (Small CPU)
+name: Build Nisan Bernama Waluyo Part 1 JSON (Small CPU)
 
 on:
   workflow_dispatch:
     inputs:
-      concurrency:
-        description: 'Worker concurrency untuk runner CPU kecil (1 atau 2)'
+      output_name:
+        description: 'Nama file output JSON di folder out/'
         required: false
-        default: '1'
+        default: 'nisan-bernama-waluyo-part1.json'
   push:
     branches:
       - main
 
 jobs:
-  render-small:
+  build-json:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -24,42 +24,34 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install Minimal CPU SwiftShader & FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgl1-mesa-dri \
-            libgl1-mesa-glx \
-            libegl1-mesa \
-            libgles2-mesa \
-            xvfb \
-            ffmpeg \
-            libnss3 \
-            libgbm1 \
-            libasound2t64
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Render Video Part 1 (Small Resource Mode)
+      - name: Generate & Validate Output JSON
         env:
-          LIBGL_ALWAYS_SOFTWARE: "1"
-          GALLIUM_DRIVER: "llvmpipe"
+          OUTPUT_NAME: ${{ github.event.inputs.output_name || 'nisan-bernama-waluyo-part1.json' }}
         run: |
           mkdir -p out
-          xvfb-run -a --server-args="-screen 0 1080x1920x24" \
-            npx remotion render src/index.ts NisanWaluyoPart1 out/nisan-bernama-waluyo-part1.mp4 \
-            --gl=swiftshader \
-            --concurrency=${{ github.event.inputs.concurrency || '1' }} \
-            --offthreadvideo-cache-size=256MB \
-            --timeout=120000 \
-            --log=info
+          node -e '
+            const fs = require("fs");
+            const plan = JSON.parse(fs.readFileSync("public/plan-part1.json", "utf8"));
+            const subs = fs.existsSync("public/part1.json")
+              ? JSON.parse(fs.readFileSync("public/part1.json", "utf8"))
+              : null;
 
-      - name: Upload MP4 Artifact
+            const result = {
+              generatedAt: new Date().toISOString(),
+              runnerProfile: "small-cpu",
+              plan,
+              subtitles: subs
+            };
+
+            const outPath = `out/${process.env.OUTPUT_NAME}`;
+            fs.writeFileSync(outPath, JSON.stringify(result, null, 2));
+            console.log("Saved JSON to:", outPath);
+          '
+
+      - name: Upload JSON Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nisan-waluyo-part1-mp4
-          path: out/nisan-bernama-waluyo-part1.mp4
+          name: nisan-waluyo-part1-json
+          path: out/*.json
           retention-days: 14
