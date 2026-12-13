@@ -1,57 +1,43 @@
-name: Build Nisan Bernama Waluyo Part 1 JSON (Small CPU)
+name: Whisper Transcribe to JSON
 
 on:
   workflow_dispatch:
-    inputs:
-      output_name:
-        description: 'Nama file output JSON di folder out/'
-        required: false
-        default: 'nisan-bernama-waluyo-part1.json'
   push:
     branches:
       - main
 
 jobs:
-  build-json:
+  whisper-transcribe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - name: Setup Python 3.10
+        uses: actions/setup-python@v5
         with:
-          node-version: '20'
+          python-version: '3.10'
 
-      - name: Generate & Validate Output JSON
-        env:
-          OUTPUT_NAME: ${{ github.event.inputs.output_name || 'nisan-bernama-waluyo-part1.json' }}
+      - name: Install FFmpeg & OpenAI Whisper
         run: |
-          mkdir -p out
-          node -e '
-            const fs = require("fs");
-            const plan = JSON.parse(fs.readFileSync("public/plan-part1.json", "utf8"));
-            const subs = fs.existsSync("public/part1.json")
-              ? JSON.parse(fs.readFileSync("public/part1.json", "utf8"))
-              : null;
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install --upgrade pip
+          pip install openai-whisper
 
-            const result = {
-              generatedAt: new Date().toISOString(),
-              runnerProfile: "small-cpu",
-              plan,
-              subtitles: subs
-            };
+      - name: Run Whisper (Small Model) to JSON
+        run: |
+          whisper "naskah_utamawulayopart1.mp3" \
+            --model small \
+            --language Indonesian \
+            --word_timestamps True \
+            --output_format json \
+            --output_dir .
 
-            const outPath = `out/${process.env.OUTPUT_NAME}`;
-            fs.writeFileSync(outPath, JSON.stringify(result, null, 2));
-            console.log("Saved JSON to:", outPath);
-          '
-
-      - name: Upload JSON Artifact
+      - name: Upload JSON Result
         uses: actions/upload-artifact@v4
         with:
-          name: nisan-waluyo-part1-json
-          path: out/*.json
+          name: naskah_utamawulayopart1-json
+          path: naskah_utamawulayopart1.json
           retention-days: 14
